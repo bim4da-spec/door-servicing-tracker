@@ -1,0 +1,3 @@
+node_modules/
+tests/backup.json
+.DS_Store
