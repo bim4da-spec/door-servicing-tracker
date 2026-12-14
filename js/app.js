@@ -53,7 +53,7 @@ async function route() {
 
 function show(title, html, { back = true } = {}) {
   titleEl.textContent = title;
-  document.title = `${title} · Door Servicing`;
+  document.title = title === 'Door Servicing' ? title : `${title} · Door Servicing`;
   document.getElementById('back').hidden = !back;
   main.innerHTML = html;
 }
