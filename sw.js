@@ -1,9 +1,9 @@
 // Offline cache for the app files. Bump VERSION when releasing so devices pick up the new files.
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.1.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/db.js', 'js/model.js', 'js/ui.js', 'js/util.js', 'js/plans.js', 'js/qr.js', 'js/sync.js', 'js/config.js',
-  'vendor/qrcode.js', 'vendor/jsQR.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs',
+  'js/app.js', 'js/db.js', 'js/model.js', 'js/ui.js', 'js/util.js', 'js/plans.js', 'js/qr.js', 'js/sync.js', 'js/config.js', 'js/importer.js',
+  'vendor/qrcode.js', 'vendor/jsQR.js', 'vendor/read-excel-file.min.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

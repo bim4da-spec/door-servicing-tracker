@@ -8,6 +8,7 @@ Conventions: dates are DD/MM/YYYY in Sydney time (Australia/Sydney) and sizes ar
 
 - **Projects › Buildings › Levels › Doors.** Each building has a service interval (default 6 months) used to suggest the next due date.
 - **Level plans.** Import a PDF (choose the page) or an image for each level. In **Edit doors** mode, tap the plan to place a door button; tap a button to rename, move or remove it. Buttons are coloured by status: red overdue, amber due within 30 days, green in date, grey no date, red ring for open issues.
+- **Import a door list** from Excel (.xlsx) or CSV on the building page (⇪ Import list). Door numbers go in a column headed `Door` (or any column of T38-D27-style numbers if there is no header). Optional columns: `Next service due`, `Warranty parts expiry`, `Warranty labour expiry`, `Notes` (dates as DD/MM/YYYY or Excel dates). A preview shows new doors, doors that already exist (optionally updated from the file), levels not set up yet, and rows that were skipped. A template is offered in the import dialog.
 - **Door numbers carry the level.** `T38-D27` is level 38, door 27. A door added by number is put on the matching level automatically.
 - **Door page.** Door number, last service, next service due, parts and labour warranty expiry, notes, open issues, full service history with photos.
 - **Service visits** are kept as a log: date, technician, notes, photos, next service due, and any open issues fixed on the visit.
@@ -67,7 +68,8 @@ Change files, then bump `VERSION` in `sw.js` (and `APP_VERSION` in `js/app.js`) 
 | `js/sync.js` | Dropbox sync and backup |
 | `js/config.js` | Dropbox app key |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline cache and install |
-| `vendor/` | pdf.js 4.10 (Apache-2.0), jsQR 1.4 (Apache-2.0), qrcode-generator 1.4.4 (MIT) |
+| `js/importer.js` | Excel/CSV door list import |
+| `vendor/` | pdf.js 4.10 (Apache-2.0), jsQR 1.4 (Apache-2.0), qrcode-generator 1.4.4 (MIT), read-excel-file 9.3 (MIT) |
 | `tests/e2e.js` | Headless browser test of the main flows |
 
 ## Test

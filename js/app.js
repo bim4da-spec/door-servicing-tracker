@@ -3,13 +3,14 @@ import * as db from './db.js';
 import * as model from './model.js';
 import * as sync from './sync.js';
 import { importPlan, isPdf, pdfPageCount } from './plans.js';
+import { readRows, planImport, runImport, TEMPLATE_CSV } from './importer.js';
 import { doorUrl, qrSvg, startScanner, routeFromScan, appBaseUrl } from './qr.js';
 import { formDialog, confirmDialog, toast, photoField, bindPhotoFields, photoFieldValue, thumbsHtml } from './ui.js';
 import {
   h, todayISO, fmtDate, fmtDateTime, addMonths, normDoorNo, parseDoorNo, defaultDoorPrefix, csv, download,
 } from './util.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 const main = document.getElementById('main');
 const titleEl = document.getElementById('title');
 let cleanup = null;
@@ -220,7 +221,7 @@ async function buildingView(id) {
         <small class="muted">${ls.length} doors${l.planBlobId ? '' : ' · no plan loaded'}</small></span>
         ${bad ? `<span class="chip overdue">${bad} overdue</span>` : ''}›</a></li>`;
     }).join('')}</ul>` : '<p class="muted">No levels yet. Add a level and load its plan.</p>'}
-    <div class="row between"><h2>Doors</h2><button class="btn" id="addD">+ Door</button></div>
+    <div class="row between"><h2>Doors</h2><span class="row gap"><button class="btn" id="importD">⇪ Import list</button><button class="btn" id="addD">+ Door</button></span></div>
     <input id="filter" type="search" placeholder="Filter doors" autocapitalize="characters">
     <div id="doorList">${doorListHtml(sums)}</div>
     <div class="row gap top wrap">
@@ -235,6 +236,7 @@ async function buildingView(id) {
     main.querySelector('#doorList').innerHTML = doorListHtml(sums.filter(s => s.door.number.includes(t)));
   });
   main.querySelector('#addL').onclick = () => levelDialog(b);
+  main.querySelector('#importD').onclick = () => importDoors(b);
   main.querySelector('#addD').onclick = async () => {
     const r = await formDialog('New door', `
       <label>Door number<input name="number" required placeholder="e.g. T38-D27" autocapitalize="characters"></label>
@@ -253,6 +255,48 @@ async function buildingView(id) {
     }
   };
 }
+
+async function importDoors(building) {
+  const r = await formDialog(`Import doors into ${building.name}`, `
+    <p class="small">Choose an Excel (.xlsx) or CSV file. Put door numbers in a column headed <strong>Door</strong> (e.g. T38-D27).
+      Optional columns: <em>Next service due</em>, <em>Warranty parts expiry</em>, <em>Warranty labour expiry</em>, <em>Notes</em>. Dates as DD/MM/YYYY.</p>
+    <label>File<input type="file" name="file" required accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label>
+    <p class="small"><a href="#" id="tpl">Download a template</a></p>`, { submit: 'Next' });
+  if (!r) return;
+  let plan;
+  try {
+    toast('Reading file…');
+    plan = await planImport(await readRows(r.file[0]), building.id);
+  } catch (e) { return toast(e.message, 6000); }
+  const fresh = plan.items.filter(i => !i.existing);
+  const existing = plan.items.filter(i => i.existing);
+  const list = (arr, n = 12) => arr.slice(0, n).map(h).join(', ') + (arr.length > n ? ` and ${arr.length - n} more` : '');
+  if (!plan.items.length) {
+    return formDialog('Nothing to import', `<p>No door numbers like T38-D27 were found in the file.</p>
+      ${plan.invalid.length ? `<p class="small">Not recognised: ${list(plan.invalid.map(i => `row ${i.row} "${i.value}"`))}</p>` : ''}`, { submit: 'OK' });
+  }
+  const colNames = { nextServiceDue: 'next service due', warrantyPartsExpiry: 'warranty parts', warrantyLabourExpiry: 'warranty labour', notes: 'notes' };
+  const ok = await formDialog('Check the import', `
+    <p><strong>${fresh.length}</strong> new door${fresh.length === 1 ? '' : 's'} will be added${fresh.length ? `: ${list(fresh.map(i => i.number))}` : ''}.</p>
+    ${existing.length ? `<p>${existing.length} already exist: ${list(existing.map(i => i.number))}.</p>` : ''}
+    ${plan.columns.length ? `<p class="small">Also reading: ${plan.columns.map(c => colNames[c]).join(', ')}.</p>` : ''}
+    ${existing.length && plan.columns.length ? `<label class="check"><input type="checkbox" name="update"> Update existing doors with the file's dates and notes</label>` : ''}
+    ${plan.missingLevels.length ? `<p class="small">No level set up yet for level${plan.missingLevels.length > 1 ? 's' : ''} ${plan.missingLevels.join(', ')}. Those doors are added to the building and join the level once you add it.</p>` : ''}
+    ${plan.invalid.length ? `<p class="small error">Skipped ${plan.invalid.length} value${plan.invalid.length > 1 ? 's' : ''} that are not door numbers: ${list(plan.invalid.map(i => `row ${i.row} "${i.value}"`), 6)}</p>` : ''}
+    ${plan.duplicates ? `<p class="small">Skipped ${plan.duplicates} repeated row${plan.duplicates > 1 ? 's' : ''}.</p>` : ''}
+    <p class="small muted">Doors are listed under the building; place them on each level plan with ✎ Edit doors.</p>`,
+  { submit: fresh.length ? `Import ${fresh.length} door${fresh.length === 1 ? '' : 's'}` : 'Import' });
+  if (!ok) return;
+  const res = await runImport(plan, building.id, { updateExisting: ok.update === 'on' });
+  toast(`Imported: ${res.created} added${res.updated ? `, ${res.updated} updated` : ''}`, 4000);
+  route();
+}
+
+document.addEventListener('click', e => {
+  if (e.target.id !== 'tpl') return;
+  e.preventDefault();
+  download('door-import-template.csv', TEMPLATE_CSV, 'text/csv');
+});
 
 async function levelDialog(building, level = null) {
   const r = await formDialog(level ? 'Edit level' : 'New level', `

@@ -3,6 +3,7 @@ import * as db from './db.js';
 import { h, compressImage } from './util.js';
 
 export function toast(msg, ms = 2500) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;

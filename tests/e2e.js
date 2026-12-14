@@ -204,6 +204,50 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); }
   await page.waitForSelector('.door-head');
   log('scan page manual entry');
 
+  // Import door list from Excel
+  await page.goto(BASE + '#/building/' + buildingId);
+  await page.waitForSelector('#importD');
+  await page.click('#importD');
+  let dlg = page.locator('dialog[open]');
+  const [tpl] = await Promise.all([page.waitForEvent('download'), dlg.locator('#tpl').click()]);
+  assert(tpl.suggestedFilename() === 'door-import-template.csv', 'template download');
+  await dlg.locator('input[name=file]').setInputFiles(path.join(T, 'doors.xlsx'));
+  await dlg.locator('button[type=submit]').click();
+  await page.waitForFunction(() => document.querySelector('dialog[open] h2')?.textContent === 'Check the import', null, { timeout: 15000 });
+  dlg = page.locator('dialog[open]');
+  const preview = (await dlg.textContent()).replace(/\s+/g, ' ');
+  assert(preview.includes('3 new doors') && preview.includes('T38-D40') && preview.includes('T39-D01') && preview.includes('T38-D41'), 'preview new: ' + preview);
+  assert(preview.includes('1 already exist') && preview.includes('level 39') && preview.includes('Riser cupboard') && preview.includes('1 repeated'), 'preview details: ' + preview);
+  assert(preview.includes('next service due, warranty parts, warranty labour, notes'), 'columns: ' + preview);
+  await dlg.locator('input[name=update]').check();
+  await dlg.locator('button[type=submit]').click();
+  await page.waitForTimeout(800);
+  assert((await page.textContent('#doorList')).includes('T38-D41'), 'imported doors listed');
+  await page.goto(BASE + '#/find/T38-D40');
+  await page.waitForSelector('.door-head');
+  let t = await page.textContent('main');
+  assert(t.includes('01/03/2027') && t.includes('Plant room') && t.includes('Level 38'), 'imported fields + level: ' + t.replace(/\s+/g, ' ').slice(0, 300));
+  await page.goto(BASE + '#/find/T38-D27');
+  await page.waitForSelector('.door-head');
+  t = await page.textContent('dl.details');
+  assert(t.includes('01/05/2027') && t.includes('31/12/2027') && t.includes('Already exists'), 'existing updated: ' + t.replace(/\s+/g, ' '));
+  log('Excel import with preview, levels, dates and update');
+
+  await page.goto(BASE + '#/building/' + buildingId);
+  await page.waitForSelector('#importD');
+  await page.click('#importD');
+  dlg = page.locator('dialog[open]');
+  await dlg.locator('input[name=file]').setInputFiles(path.join(T, 'doors.csv'));
+  await dlg.locator('button[type=submit]').click();
+  await page.waitForFunction(() => document.querySelector('dialog[open] h2')?.textContent === 'Check the import');
+  dlg = page.locator('dialog[open]');
+  assert((await dlg.textContent()).includes('2 new doors'), 'csv preview');
+  await dlg.locator('button[type=submit]').click();
+  await page.waitForTimeout(800);
+  assert((await page.textContent('#doorList')).includes('T40-D02'), 'csv imported');
+  await page.screenshot({ path: path.join(shots, '6-imported.png'), fullPage: true });
+  log('CSV import without header');
+
   // Backup export, then import into a fresh browser profile
   await page.goto(BASE + '#/settings');
   await page.waitForSelector('#exp');
