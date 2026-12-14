@@ -10,7 +10,7 @@ import {
   h, todayISO, fmtDate, fmtDateTime, addMonths, normDoorNo, parseDoorNo, defaultDoorPrefix, csv, download,
 } from './util.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 const main = document.getElementById('main');
 const titleEl = document.getElementById('title');
 let cleanup = null;
