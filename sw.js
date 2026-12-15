@@ -1,5 +1,6 @@
 // Offline cache for the app files. Bump VERSION when releasing so devices pick up the new files.
-const VERSION = 'v1.2.0';
+// Files are fetched with cache: 'reload' so the browser's HTTP cache can't supply stale copies.
+const VERSION = 'v1.2.1';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/model.js', 'js/ui.js', 'js/util.js', 'js/plans.js', 'js/qr.js', 'js/sync.js', 'js/config.js', 'js/importer.js',
@@ -8,7 +9,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

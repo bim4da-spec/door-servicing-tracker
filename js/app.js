@@ -10,7 +10,7 @@ import {
   h, todayISO, fmtDate, fmtDateTime, addMonths, normDoorNo, parseDoorNo, defaultDoorPrefix, csv, download,
 } from './util.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.2.1';
 const main = document.getElementById('main');
 const titleEl = document.getElementById('title');
 let cleanup = null;
@@ -899,7 +899,7 @@ async function settingsView() {
         <div class="row gap"><button class="btn primary" id="syncNow">⟳ Sync now</button><button class="btn" id="disc">Disconnect</button></div>
       ` : `
         <form id="dbx">
-          <label>Dropbox app key<input name="key" value="${h(await db.getMeta('dropboxAppKey', ''))}" placeholder="From dropbox.com/developers"></label>
+          ${sync.builtInAppKey ? '' : `<label>Dropbox app key<input name="key" value="${h(await db.getMeta('dropboxAppKey', ''))}" placeholder="From dropbox.com/developers"></label>`}
           <button class="btn primary">Connect Dropbox</button>
         </form>`}
     </div>
@@ -928,7 +928,7 @@ async function settingsView() {
   main.querySelector('#adv').onsubmit = async e => { e.preventDefault(); await db.setMeta('stickerBaseUrl', e.target.base.value.trim()); toast('Saved'); };
   main.querySelector('#dbx')?.addEventListener('submit', async e => {
     e.preventDefault();
-    if (e.target.key.value.trim()) await db.setMeta('dropboxAppKey', e.target.key.value.trim());
+    if (e.target.key?.value.trim()) await db.setMeta('dropboxAppKey', e.target.key.value.trim());
     try { await sync.connect(); } catch (err) { toast(err.message, 4000); }
   });
   main.querySelector('#syncNow')?.addEventListener('click', () => runSync(true));

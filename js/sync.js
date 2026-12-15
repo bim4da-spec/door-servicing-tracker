@@ -60,9 +60,12 @@ export async function importBackup(file) {
 
 // ---------- Dropbox auth (OAuth PKCE, no secret needed in the browser)
 
+// The key built into the app wins; the Settings box is only used when none is built in.
 async function appKey() {
-  return (await db.getMeta('dropboxAppKey', '')) || DROPBOX_APP_KEY;
+  return DROPBOX_APP_KEY || (await db.getMeta('dropboxAppKey', ''));
 }
+
+export const builtInAppKey = !!DROPBOX_APP_KEY;
 
 function redirectUri() { return location.origin + location.pathname; }
 
