@@ -4,13 +4,14 @@ import * as model from './model.js';
 import * as sync from './sync.js';
 import { importPlan, isPdf, pdfPageCount } from './plans.js';
 import { readRows, planImport, runImport, TEMPLATE_CSV } from './importer.js';
+import { collectReport, makePdf, makeXlsx, canShareFile, shareFile, saveFile } from './export.js';
 import { doorUrl, qrSvg, startScanner, routeFromScan, appBaseUrl } from './qr.js';
 import { formDialog, confirmDialog, toast, photoField, bindPhotoFields, photoFieldValue, thumbsHtml } from './ui.js';
 import {
   h, todayISO, fmtDate, fmtDateTime, addMonths, normDoorNo, parseDoorNo, defaultDoorPrefix, csv, download,
 } from './util.js';
 
-export const APP_VERSION = '1.2.1';
+export const APP_VERSION = '1.3.0';
 const main = document.getElementById('main');
 const titleEl = document.getElementById('title');
 let cleanup = null;
@@ -31,6 +32,7 @@ const routes = [
   [/^issue\/([^/]+)$/, id => issueForm(id)],
   [/^scan$/, scanView],
   [/^due$/, dueView],
+  [/^export$/, exportView],
   [/^settings$/, settingsView],
   [/^stickers\/(level|building|door)\/([^/]+)$/, stickersView],
 ];
@@ -97,6 +99,16 @@ function doorListHtml(summaries, { showWhere = null } = {}) {
     </a></li>`).join('')}</ul>`;
 }
 
+function issuesSwitch(id) {
+  return `<label class="switch"><input type="checkbox" id="${id}"> Open issues only</label>`;
+}
+
+// Open-issues-only filter: keeps doors with open issues, sorted by level then door number.
+function openIssuesSorted(sums) {
+  const cmp = model.byLevelThenDoor();
+  return sums.filter(s => s.openIssues).sort((a, b) => cmp(a.door, b.door));
+}
+
 async function whereLookup() {
   const [projects, buildings, levels] = await Promise.all([db.all('projects'), db.all('buildings'), db.all('levels')]);
   const P = new Map(projects.map(p => [p.id, p])), B = new Map(buildings.map(b => [b.id, b])), L = new Map(levels.map(l => [l.id, l]));
@@ -122,6 +134,7 @@ async function home() {
       <input id="q" type="search" placeholder="Find a door, e.g. T38-D27" autocapitalize="characters" autocomplete="off">
       <a class="btn primary" href="#/scan">📷 Scan</a>
     </div>
+    <div class="row between">${issuesSwitch('homeIssues')}<a class="btn small" href="#/export">📤 Export issues</a></div>
     <div id="results"></div>
     <a class="card stats" href="#/due">
       <div><strong class="red">${overdue}</strong><small>Overdue</small></div>
@@ -140,15 +153,24 @@ async function home() {
 
   const where = await whereLookup();
   const q = main.querySelector('#q');
-  q.addEventListener('input', () => {
+  const sw = main.querySelector('#homeIssues');
+  const renderResults = () => {
     const t = normDoorNo(q.value);
     const res = main.querySelector('#results');
+    if (sw.checked) {
+      const hits = openIssuesSorted(sums.filter(s => s.door.number.includes(t)));
+      res.innerHTML = hits.length ? doorListHtml(hits, { showWhere: where }) : '<p class="muted">No doors with open issues.</p>';
+      return;
+    }
     if (!t) { res.innerHTML = ''; return; }
     const hits = model.sortDoors(sums.filter(s => s.door.number.includes(t)).map(s => s.door)).slice(0, 30);
     res.innerHTML = hits.length
       ? doorListHtml(hits.map(d => sums.find(s => s.door === d)), { showWhere: where })
       : `<p class="muted">No door matches ${h(t)}.</p>`;
-  });
+  };
+  q.addEventListener('input', renderResults);
+  sw.addEventListener('change', () => { sessionStorage.setItem('homeIssues', sw.checked ? '1' : ''); renderResults(); });
+  if (sessionStorage.getItem('homeIssues')) { sw.checked = true; renderResults(); }
   q.addEventListener('keydown', e => { if (e.key === 'Enter' && q.value.trim()) go('#/find/' + encodeURIComponent(normDoorNo(q.value))); });
 
   main.querySelector('#addProject').onclick = async () => {
@@ -223,18 +245,27 @@ async function buildingView(id) {
     }).join('')}</ul>` : '<p class="muted">No levels yet. Add a level and load its plan.</p>'}
     <div class="row between"><h2>Doors</h2><span class="row gap"><button class="btn" id="importD">⇪ Import list</button><button class="btn" id="addD">+ Door</button></span></div>
     <input id="filter" type="search" placeholder="Filter doors" autocapitalize="characters">
+    ${issuesSwitch('bIssues')}
     <div id="doorList">${doorListHtml(sums)}</div>
     <div class="row gap top wrap">
+      <a class="btn" href="#/export?building=${id}">📤 Export issues</a>
       <a class="btn" href="#/stickers/building/${id}">🖨 Print stickers</a>
       <button class="btn" id="edit">Edit building</button>
       <button class="btn danger" id="del">Delete building</button>
     </div>
   `);
 
-  main.querySelector('#filter').addEventListener('input', e => {
-    const t = normDoorNo(e.target.value);
-    main.querySelector('#doorList').innerHTML = doorListHtml(sums.filter(s => s.door.number.includes(t)));
-  });
+  const bsw = main.querySelector('#bIssues');
+  const renderDoors = () => {
+    const t = normDoorNo(main.querySelector('#filter').value);
+    const list = sums.filter(s => s.door.number.includes(t));
+    main.querySelector('#doorList').innerHTML = bsw.checked
+      ? (openIssuesSorted(list).length ? doorListHtml(openIssuesSorted(list)) : '<p class="muted">No doors with open issues.</p>')
+      : doorListHtml(list);
+  };
+  main.querySelector('#filter').addEventListener('input', renderDoors);
+  bsw.addEventListener('change', () => { sessionStorage.setItem('bIssues', bsw.checked ? '1' : ''); renderDoors(); });
+  if (sessionStorage.getItem('bIssues')) { bsw.checked = true; renderDoors(); }
   main.querySelector('#addL').onclick = () => levelDialog(b);
   main.querySelector('#importD').onclick = () => importDoors(b);
   main.querySelector('#addD').onclick = async () => {
@@ -402,6 +433,7 @@ async function levelView(id) {
     <h2>Doors on this level</h2>
     ${doorListHtml(sums)}
     <div class="row gap top wrap">
+      <a class="btn" href="#/export?level=${id}">📤 Export issues</a>
       <a class="btn" href="#/stickers/level/${id}">🖨 Print stickers</a>
       <button class="btn" id="editLevel">Edit level / replace plan</button>
       <button class="btn danger" id="delLevel">Delete level</button>
@@ -810,6 +842,8 @@ async function dueView() {
     ${section('Doors with open issues', withIssues)}
     ${section(`Warranty expiring in the next ${model.WARRANTY_SOON_DAYS} days`, warranty, false)}
     ${section('No next service date set', noDate, false)}
+    <h2>Issues report</h2>
+    <a class="btn primary" href="#/export${projectId ? '?project=' + projectId : ''}">📤 Export issues (PDF or Excel)</a>
     <h2>Export to Excel (CSV)</h2>
     <div class="row wrap gap">
       <button class="btn" data-exp="doors">Doors</button>
@@ -840,6 +874,75 @@ async function dueView() {
     for (const i of list) rows.push([where(D.get(i.doorId)), D.get(i.doorId).number, fmtDate(i.reportedDate), i.reportedBy, i.description,
       i.status === 'open' ? 'Open' : 'Closed', fmtDate(i.closedDate), i.closedBy || '', i.resolution || '']);
     download(`issues-${today}.csv`, csv(rows), 'text/csv');
+  };
+}
+
+// ---------------------------------------------------------------- Issues export
+
+async function exportView() {
+  const q = query();
+  const [projects, buildings, levels] = await Promise.all(['projects', 'buildings', 'levels'].map(s => db.all(s)));
+  let levelId = q.get('level') || '';
+  let buildingId = q.get('building') || levels.find(l => l.id === levelId)?.buildingId || '';
+  let projectId = q.get('project') || buildings.find(b => b.id === buildingId)?.projectId || '';
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  projects.sort(byName); buildings.sort(byName); levels.sort((a, b) => Number(a.levelNo) - Number(b.levelNo));
+
+  show('Export issues', `
+    <form id="ex" class="card">
+      <label>Project<select name="project"></select></label>
+      <label>Building<select name="building"></select></label>
+      <label>Level<select name="level"></select></label>
+      <fieldset><legend>Issues</legend>
+        <label class="check"><input type="radio" name="mode" value="open" checked> Current (open) issues only</label>
+        <label class="check"><input type="radio" name="mode" value="all"> All issues, current and closed</label>
+      </fieldset>
+      <fieldset><legend>File</legend>
+        <label class="check"><input type="radio" name="format" value="pdf" checked> PDF report (best for sending)</label>
+        <label class="check"><input type="radio" name="format" value="xlsx"> Excel (.xlsx)</label>
+      </fieldset>
+      <button class="btn primary" type="submit">Create report</button>
+    </form>
+    <div id="out"></div>
+  `);
+  const f = main.querySelector('#ex');
+  const fill = () => {
+    f.project.innerHTML = `<option value="">All projects</option>` + projects.map(p => `<option value="${p.id}" ${p.id === projectId ? 'selected' : ''}>${h(p.name)}</option>`).join('');
+    const bs = buildings.filter(b => !projectId || b.projectId === projectId);
+    f.building.innerHTML = `<option value="">All buildings</option>` + bs.map(b => `<option value="${b.id}" ${b.id === buildingId ? 'selected' : ''}>${h(b.name)}</option>`).join('');
+    const ls = levels.filter(l => buildingId && l.buildingId === buildingId);
+    f.level.innerHTML = `<option value="">All levels</option>` + ls.map(l => `<option value="${l.id}" ${l.id === levelId ? 'selected' : ''}>${h(l.name)}</option>`).join('');
+    f.level.disabled = !buildingId;
+    main.querySelector('#out').innerHTML = '';
+  };
+  f.project.onchange = () => { projectId = f.project.value; buildingId = ''; levelId = ''; fill(); };
+  f.building.onchange = () => { buildingId = f.building.value; levelId = ''; fill(); };
+  f.level.onchange = () => { levelId = f.level.value; main.querySelector('#out').innerHTML = ''; };
+  for (const r of f.querySelectorAll('input[type=radio]')) r.onchange = () => { main.querySelector('#out').innerHTML = ''; };
+  fill();
+
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const out = main.querySelector('#out');
+    out.innerHTML = '<p class="muted">Creating report…</p>';
+    try {
+      const report = await collectReport({ projectId, buildingId, levelId, mode: f.mode.value });
+      const file = f.format.value === 'pdf' ? await makePdf(report) : await makeXlsx(report);
+      const share = canShareFile(file);
+      out.innerHTML = `<div class="card">
+        <p><strong>${h(file.name)}</strong><br><span class="muted small">${report.doorCount} door${report.doorCount === 1 ? '' : 's'} · ${report.openCount} open${report.mode === 'all' ? ` · ${report.closedCount} closed` : ''} issue${report.openCount + report.closedCount === 1 ? '' : 's'} · ${(file.size / 1024).toFixed(0)} KB</span></p>
+        <div class="row gap wrap">
+          ${share ? '<button class="btn primary" id="share">📤 Share (email, WhatsApp, Messages…)</button>' : ''}
+          <button class="btn ${share ? '' : 'primary'}" id="save">💾 Save to device</button>
+        </div></div>`;
+      out.querySelector('#save').onclick = () => saveFile(file);
+      out.querySelector('#share')?.addEventListener('click', async () => {
+        try { await shareFile(file, report.title); } catch (err) { toast('Could not open the Share menu. Use Save to device instead.', 4000); }
+      });
+    } catch (err) {
+      console.error(err);
+      out.innerHTML = `<p class="error">${h(err.message)}</p>`;
+    }
   };
 }
 

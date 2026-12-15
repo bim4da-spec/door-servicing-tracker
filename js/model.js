@@ -48,6 +48,19 @@ export async function createDoor({ buildingId, number, levelId, x = null, y = nu
   });
 }
 
+// Level, then door number (T38-D02 before T38-D10 before T39-D01).
+export function byLevelThenDoor(levelNoOf = () => null) {
+  const key = d => {
+    const p = parseDoorNo(d.number);
+    const level = p ? p.level : Number(levelNoOf(d) ?? 99999);
+    return [level, p ? p.door : 99999, d.number];
+  };
+  return (a, b) => {
+    const ka = key(a), kb = key(b);
+    return ka[0] - kb[0] || ka[1] - kb[1] || ka[2].localeCompare(kb[2]);
+  };
+}
+
 export function sortDoors(doors) {
   return doors.sort((a, b) => doorSortKey(a.number).localeCompare(doorSortKey(b.number)));
 }

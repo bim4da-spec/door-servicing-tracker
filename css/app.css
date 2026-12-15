@@ -55,6 +55,8 @@ label.inline select { width: auto; }
 label.check { display: flex; gap: 8px; align-items: center; color: var(--text); }
 label.check input { width: auto; }
 label.btn { margin: 0; color: var(--text); }
+label.switch { display: inline-flex; align-items: center; gap: 8px; color: var(--text); margin: 8px 0; }
+label.switch input { width: 20px; height: 20px; margin: 0; }
 .field { margin: 10px 0; }
 .field .label { font-size: .9rem; color: var(--muted); }
 fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }

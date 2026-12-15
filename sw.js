@@ -1,10 +1,11 @@
 // Offline cache for the app files. Bump VERSION when releasing so devices pick up the new files.
 // Files are fetched with cache: 'reload' so the browser's HTTP cache can't supply stale copies.
-const VERSION = 'v1.2.1';
+const VERSION = 'v1.3.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/db.js', 'js/model.js', 'js/ui.js', 'js/util.js', 'js/plans.js', 'js/qr.js', 'js/sync.js', 'js/config.js', 'js/importer.js',
-  'vendor/qrcode.js', 'vendor/jsQR.js', 'vendor/read-excel-file.min.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs',
+  'js/app.js', 'js/db.js', 'js/model.js', 'js/ui.js', 'js/util.js', 'js/plans.js', 'js/qr.js', 'js/sync.js', 'js/config.js', 'js/importer.js', 'js/export.js',
+  'vendor/qrcode.js', 'vendor/jsQR.js', 'vendor/read-excel-file.min.js', 'vendor/write-excel-file.min.js',
+  'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

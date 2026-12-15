@@ -248,6 +248,52 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); }
   await page.screenshot({ path: path.join(shots, '6-imported.png'), fullPage: true });
   log('CSV import without header');
 
+  // Open issues on two more doors, then the open-issues switch and the issues export
+  for (const [num, text] of [['T39-D01', 'Hinge loose'], ['T38-D28', 'Door drags on floor']]) {
+    await page.goto(BASE + '#/find/' + num);
+    await page.waitForSelector('.door-head');
+    await page.click('a[href^="#/issue/new"]');
+    await page.waitForSelector('#f');
+    await page.fill('textarea[name=description]', text);
+    await page.click('button[type=submit]');
+    await page.waitForSelector('.door-head');
+  }
+  await page.goto(BASE + '#/');
+  await page.waitForSelector('#homeIssues');
+  await page.check('#homeIssues');
+  let order = await page.$$eval('#results li strong', els => els.map(e => e.textContent));
+  assert(JSON.stringify(order) === JSON.stringify(['T38-D28', 'T39-D01']), 'home open-issues order ' + order);
+  await page.goto(BASE + '#/building/' + buildingId);
+  await page.waitForSelector('#bIssues');
+  assert(await page.isChecked('#bIssues') === false, 'building switch starts off');
+  await page.check('#bIssues');
+  order = await page.$$eval('#doorList li strong', els => els.map(e => e.textContent));
+  assert(JSON.stringify(order) === JSON.stringify(['T38-D28', 'T39-D01']), 'building open-issues order ' + order);
+  await page.uncheck('#bIssues');
+  assert((await page.$$('#doorList li')).length > 5, 'switch off shows all');
+  log('open issues switch filters and sorts by level, door');
+
+  await page.click('a[href^="#/export?building="]');
+  await page.waitForSelector('#ex');
+  assert(await page.inputValue('select[name=building]') === buildingId, 'export prefilled with building');
+  await page.click('#ex button[type=submit]');
+  await page.waitForSelector('#save', { timeout: 20000 });
+  assert((await page.textContent('#out')).includes('2 doors · 2 open issues'), 'open report counts: ' + await page.textContent('#out'));
+  const [pdfDl] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+  const pdfPath = path.join(require('os').tmpdir(), 'issues.pdf');
+  await pdfDl.saveAs(pdfPath);
+  assert(fs.readFileSync(pdfPath).slice(0, 4).toString() === '%PDF', 'pdf file');
+  assert(/^door-issues-current-.*\.pdf$/.test(pdfDl.suggestedFilename()), 'pdf name ' + pdfDl.suggestedFilename());
+  await page.check('input[name=mode][value=all]');
+  await page.check('input[name=format][value=xlsx]');
+  await page.click('#ex button[type=submit]');
+  await page.waitForSelector('#save', { timeout: 20000 });
+  assert((await page.textContent('#out')).includes('3 doors · 2 open · 1 closed issues'), 'all report counts: ' + await page.textContent('#out'));
+  const [xDl] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+  await xDl.saveAs(path.join(require('os').tmpdir(), 'issues.xlsx'));
+  await page.screenshot({ path: path.join(shots, '7-export.png'), fullPage: true });
+  log('issues export: PDF current, Excel all', pdfDl.suggestedFilename(), xDl.suggestedFilename());
+
   // Backup export, then import into a fresh browser profile
   await page.goto(BASE + '#/settings');
   await page.waitForSelector('#exp');
